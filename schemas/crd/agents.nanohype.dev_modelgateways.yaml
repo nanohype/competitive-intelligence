@@ -55,13 +55,32 @@ spec:
               which Bedrock models back them, and which Guardrail attaches.
             properties:
               defaultGuardrailRef:
-                description: DefaultGuardrailRef applies when a Route does not specify
-                  its own.
+                description: |-
+                  DefaultGuardrailRef applies to every route that does not set its own
+                  guardrailRef. A route with neither falls back to the cluster's baseline
+                  guardrail, when the cluster publishes one. Imported and embeddings routes
+                  carry no guardrail whatever resolves: see ModelRouteSpec.GuardrailRef.
                 properties:
                   name:
+                    description: |-
+                      Name is the guardrail's identifier as Bedrock's guardrailIdentifier takes
+                      it: the guardrail's id, or its ARN.
+                    maxLength: 2048
+                    pattern: ^(([a-z0-9]+)|(arn:aws(-[^:]+)?:bedrock:[a-z0-9-]{1,20}:[0-9]{12}:guardrail/[a-z0-9]+))$
                     type: string
+                  version:
+                    description: |-
+                      Version is the guardrail's numbered version. A numbered version is an
+                      immutable snapshot of the guardrail. The working draft is not accepted:
+                      it changes every time the guardrail is edited, so a route pinned to it
+                      would apply whatever the guardrail was last edited to.
+                    format: int32
+                    maximum: 99999999
+                    minimum: 1
+                    type: integer
                 required:
                 - name
+                - version
                 type: object
               platformRef:
                 description: PlatformRef is the owning Platform.
@@ -105,18 +124,37 @@ spec:
                       type: string
                     guardrailRef:
                       description: |-
-                        GuardrailRef overrides the gateway's default guardrail. On a foundation
-                        route the guardrail attaches as request headers the caller cannot
-                        override. On an imported
-                        route an inline guardrail is not applicable (Bedrock inline guardrails are
-                        foundation-model-only), so the route is served without one and the gateway
-                        surfaces an ImportedRouteGuardrailUnenforced condition — enforcement via
-                        ApplyGuardrail is a tracked follow-up.
+                        GuardrailRef overrides the gateway's default guardrail on a chat route.
+                        On an anthropic-family foundation route the gateway sets it as the
+                        guardrail headers Bedrock's InvokeModel reads; on any other foundation
+                        route, whose chat calls go through Converse, it sets it as the request
+                        body's guardrailConfig. Either way it overwrites whatever guardrail the
+                        caller names. An embeddings route carries none, because Bedrock applies no
+                        guardrail to an embedding model and refuses a call that names one, and
+                        neither does an imported route, because Bedrock applies an inline
+                        guardrail to foundation models only. The GuardrailUnenforced condition
+                        names every route served without a guardrail on every call.
                       properties:
                         name:
+                          description: |-
+                            Name is the guardrail's identifier as Bedrock's guardrailIdentifier takes
+                            it: the guardrail's id, or its ARN.
+                          maxLength: 2048
+                          pattern: ^(([a-z0-9]+)|(arn:aws(-[^:]+)?:bedrock:[a-z0-9-]{1,20}:[0-9]{12}:guardrail/[a-z0-9]+))$
                           type: string
+                        version:
+                          description: |-
+                            Version is the guardrail's numbered version. A numbered version is an
+                            immutable snapshot of the guardrail. The working draft is not accepted:
+                            it changes every time the guardrail is edited, so a route pinned to it
+                            would apply whatever the guardrail was last edited to.
+                          format: int32
+                          maximum: 99999999
+                          minimum: 1
+                          type: integer
                       required:
                       - name
+                      - version
                       type: object
                     modelFamily:
                       description: |-
@@ -159,6 +197,22 @@ spec:
                         BackendTrafficPolicy; 0 or unset disables rate limiting for the route.
                       format: int32
                       type: integer
+                    task:
+                      default: chat
+                      description: |-
+                        Task is what the route's model does: chat for a text or chat model,
+                        embeddings for an embedding model. It decides where the gateway puts the
+                        route's guardrail, so declare what the model is. An embeddings route
+                        carries no guardrail, so a chat model declared as one serves its chat
+                        calls without one. An embedding model left at chat, recognized by the
+                        Titan Embeddings, Nova multimodal embeddings or Cohere Embed model or
+                        inference profile it calls, carries no guardrail either, and the
+                        GuardrailUnenforced condition names it as an embedding model left at
+                        chat. Defaults to chat.
+                      enum:
+                      - chat
+                      - embeddings
+                      type: string
                   required:
                   - modelId
                   - name
@@ -180,6 +234,10 @@ spec:
                   - message: an imported route's modelId must be the imported-model
                       ARN
                     rule: self.modelSource != 'imported' || self.modelId.startsWith('arn:')
+                  - message: 'task embeddings is not available on an anthropic-family
+                      route: Bedrock''s Anthropic models are chat models'
+                    rule: '!has(self.task) || self.task != ''embeddings'' || !has(self.modelFamily)
+                      || self.modelFamily != ''anthropic'''
                 minItems: 1
                 type: array
             required:
@@ -191,19 +249,48 @@ spec:
               state.
             properties:
               conditions:
-                description: "Conditions carry what the last reconcile learned. Two
+                description: "Conditions carry what the last reconcile learned. Three
                   are written:\n\n\tRoutesReconciled                  the routes were
                   emitted (False while\n\t                                  waiting
-                  on the Platform or the\n\t                                  Gateway-API
-                  CRDs)\n\tImportedRouteGuardrailUnenforced  whether any imported
-                  route is served\n\t                                  without its
-                  guardrail\n\nThe second is three-valued, and the three are three
-                  different sentences.\nTrue names the routes. False says the routes
-                  were walked and none of them\nis unguarded. Unknown says the walk
-                  did not happen — which is every pass\nthat returns before the routes
-                  are reached — so a reader deciding whether\nto point sensitive traffic
-                  at an imported route must treat Unknown as an\nunanswered question
-                  rather than as an absence of findings."
+                  on the Platform, its gateway\n\t                                  identity
+                  binding or the Gateway-API\n\t                                  CRDs;
+                  False/ResourceRefused names a\n\t                                  resource
+                  the API server refused, and\n\t                                  why)\n\tDataPlaneProgrammed
+                  \              whether Envoy Gateway reports the\n\t                                  rendered
+                  Gateway Programmed, its Envoy\n\t                                  Service
+                  addressed and Deployment\n\t                                  available,
+                  and every Ready,\n\t                                  non-terminating
+                  Envoy pod of it carries\n\t                                  a ready
+                  ai-gateway-extproc container.\n\t                                  False/GatewayNotProgrammed
+                  carries\n\t                                  Envoy Gateway's reason,
+                  False/\n\t                                  AwaitingGatewayStatus
+                  means it has not\n\t                                  reported on
+                  this generation, False/\n\t                                  NoReadyEnvoyPod
+                  means it is Programmed\n\t                                  but
+                  no Ready, non-terminating Envoy pod\n\t                                  was
+                  found, False/ExtProcNotInjected and\n\t                                  False/ExtProcNotReady
+                  mean it is\n\t                                  Programmed but the
+                  pods they name\n\t                                  cannot sign
+                  a request yet, Unknown/\n\t                                  EnvoyPodsUnreadable
+                  means the Envoy pods\n\t                                  could
+                  not be read, Unknown/NotRendered\n\t                                  means
+                  no Gateway was applied, and\n\t                                  Unknown/ResourceRefused
+                  means the pass\n\t                                  stopped at a
+                  refused resource\n\tGuardrailUnenforced               whether any
+                  route is served without a\n\t                                  guardrail
+                  on every call: an imported\n\t                                  route,
+                  an embeddings route, a route no\n\t                                  guardrail
+                  resolves for, or a route whose\n\t                                  guardrail
+                  names no numbered version\n\nEndpoint and Routes are published only
+                  while DataPlaneProgrammed is True.\n\nThe last is three-valued,
+                  and the three are three different sentences.\nTrue names the routes
+                  and why each is unguarded. False says the routes\nwere walked and
+                  none of them is. Unknown says the walk did not happen —\nwhich is
+                  every pass that returns before the routes are reached — or, as\nUnknown/ResourceRefused,
+                  that the API server refused a resource the walk\nrendered, so what
+                  the data plane serves is not what was walked. A reader\ndeciding
+                  whether to point sensitive traffic at a route must treat Unknown\nas
+                  an unanswered question rather than as an absence of findings."
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -273,7 +360,25 @@ spec:
                 format: int64
                 type: integer
               phase:
-                description: 'Phase: Pending, Provisioning, Ready, Failed.'
+                description: |-
+                  Phase: Pending, Provisioning, Ready, Failed. Pending waits on the
+                  Platform, the Gateway-API / Envoy AI Gateway CRDs, the Platform's
+                  gateway identity binding, or one requeue after releasing a tenant-runtime
+                  ServiceAccount Envoy Gateway had adopted; Provisioning has applied the gateway's
+                  resources and waits on Envoy Gateway to report the Gateway Programmed and
+                  on every Ready Envoy pod to carry a ready ai-gateway-extproc container;
+                  Ready means both held at the last check, so every Envoy pod serving the
+                  routes then could sign a request for Bedrock. A Ready gateway is
+                  re-checked every two minutes and returns to Provisioning when the Gateway
+                  stops being Programmed or a Ready Envoy pod without a ready extproc
+                  appears. Failed means the API server refused one of the gateway's
+                  resources as rendered, and RoutesReconciled names the resource and the
+                  refusal. A field its CRD does not define means the Envoy Gateway, Envoy AI
+                  Gateway or Gateway API installed is not the release the operator renders
+                  for. A value its schema does not admit is the ModelGateway asking for more
+                  than that release holds, such as more routes than one AIGatewayRoute
+                  takes. A Failed gateway is retried, and moves on once the API server takes
+                  every resource.
                 type: string
               routes:
                 description: |-
