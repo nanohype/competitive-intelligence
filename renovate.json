@@ -1,4 +1,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>nanohype/.github"]
+  "extends": ["github>nanohype/.github"],
+  "packageRules": [
+    {
+      "description": "Hold TypeScript on 6.x. `npm run docs` runs typedoc, which reads TypeScript through its programmatic compiler API, and TypeScript 7 (the native port) does not expose it: typedoc 0.28 fails at load. Lift this when a typedoc release declares a typescript peer range that admits 7.0.0. scripts/holds.json records that condition, and the scheduled hold-lift workflow (scripts/check-holds.mjs) turns red when it is met, so the hold cannot outlive its reason unnoticed. Sets nothing but allowedVersions, so 6.x updates keep flowing and the preset's security posture is untouched.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    }
+  ]
 }
