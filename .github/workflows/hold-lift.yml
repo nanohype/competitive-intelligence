@@ -1,0 +1,33 @@
+name: hold-lift
+
+# Can a Renovate hold lift? Deliberately NOT part of pull-request CI: the answer
+# changes when someone publishes a package, not when this repo changes. It runs
+# on a schedule instead, where a red run is the notice that a hold in
+# renovate.json has outlived its reason (scripts/holds.json says what each one
+# waits for).
+on:
+  schedule:
+    - cron: '0 14 * * 1' # Mondays, 14:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hold-lift:
+    name: renovate holds vs their lift conditions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+
+      - run: npm ci --ignore-scripts
+
+      - name: Prove the verdicts
+        run: node scripts/check-holds.mjs --self-test
+
+      - name: Check each hold against the registry
+        run: node scripts/check-holds.mjs

@@ -1,0 +1,16 @@
+{
+  "$comment": "Renovate holds this repo keeps on purpose, and the condition that lifts each one. scripts/check-holds.mjs holds this file and renovate.json to the same set, and the scheduled hold-lift workflow turns red when a lift condition is met, so a hold never outlives its reason silently.",
+  "holds": [
+    {
+      "package": "typescript",
+      "allowedVersions": "<7",
+      "reason": "npm run docs runs typedoc, which imports the typescript package's compiler API. TypeScript 7 is the native port and does not expose that API, so typedoc 0.28 fails at load (ts.SyntaxKind is undefined).",
+      "liftWhen": {
+        "package": "typedoc",
+        "peer": "typescript",
+        "admits": "7.0.0",
+        "meaning": "the latest typedoc release declares a typescript peer range that admits 7.0.0"
+      }
+    }
+  ]
+}
