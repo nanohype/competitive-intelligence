@@ -60,7 +60,7 @@
   },
   "overrides": {
     "typedoc": {
-      "minimatch": "^11.0.12"
+      "minimatch": "^11.0.25"
     },
     "esbuild": "^0.28.2",
     "gaxios": "^7.3.1",
