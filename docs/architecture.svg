@@ -51,7 +51,7 @@
 
   <rect class="card" x="400" y="90" width="180" height="52"/>
   <text class="title" x="412" y="108">Crawler</text>
-  <text class="sub" x="412" y="122">fetch · cheerio · per-host breaker</text>
+  <text class="sub" x="412" y="122">fetch · parse5 · per-host breaker</text>
   <text class="note" x="412" y="136">SSRF-guarded outbound URLs</text>
 
   <!-- Arrow down from Crawler to Pipeline -->
@@ -164,7 +164,7 @@
   <!-- ─── Tech Stack ─── -->
   <rect class="card" x="640" y="410" width="530" height="60" rx="12"/>
   <text class="sec" x="660" y="432">TECH STACK</text>
-  <text class="sub" x="660" y="448">TypeScript · ESM · Node ≥ 26 · Zod · cheerio · pgvector · MCP SDK</text>
+  <text class="sub" x="660" y="448">TypeScript · ESM · Node ≥ 26 · Zod · parse5 · pgvector · MCP SDK</text>
   <text class="sub" x="660" y="462">provider registry · sliding-window circuit breakers · cosine similarity</text>
 
   <!-- ─── Footer ─── -->

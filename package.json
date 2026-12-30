@@ -41,9 +41,13 @@
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/auto-instrumentations-node": "^0.84.0",
     "@slack/web-api": "^8.0.0",
-    "cheerio": "^1.2.0",
+    "css-select": "^7.0.0",
+    "domhandler": "^6.0.1",
+    "domutils": "^4.1.2",
     "dotenv": "^18.0.0",
     "jose": "^6.2.3",
+    "parse5": "^8.1.1",
+    "parse5-htmlparser2-tree-adapter": "^8.0.2",
     "pg": "^8.13.0",
     "zod": "^4.3.6"
   },
@@ -60,7 +64,7 @@
   },
   "overrides": {
     "typedoc": {
-      "minimatch": "^11.0.12"
+      "minimatch": "^11.0.25"
     },
     "esbuild": "^0.28.2",
     "gaxios": "^7.3.1",
